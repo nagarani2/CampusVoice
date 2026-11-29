@@ -1,0 +1,5 @@
+roll_number,full_name,email,section_name
+GF26031,Valid Demo,student31@example.edu,CSE-A
+GF26032,Bad Email,not-an-email,CSE-A
+GF26033,Wrong Section,student33@example.edu,MECH-Z
+GF26001,Repeat Roll,student34@example.edu,CSE-B

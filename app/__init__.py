@@ -1,0 +1,1 @@
+"""CampusVoice application package."""
