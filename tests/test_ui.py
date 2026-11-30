@@ -4,6 +4,7 @@ import unittest
 
 from streamlit.testing.v1 import AppTest
 
+from app import database
 from app.database import BASE_DIR, SessionLocal, engine
 from tests.helpers import PASSWORD, DatabaseTestCase
 
@@ -12,6 +13,9 @@ class LoginScreenTests(DatabaseTestCase):
     def setUp(self):
         super().setUp()
         # Point the app at the temporary database, then restore it afterwards.
+        original_database_engine = database.engine
+        database.engine = self.engine
+        self.addCleanup(setattr, database, "engine", original_database_engine)
         SessionLocal.configure(bind=self.engine)
         self.addCleanup(SessionLocal.configure, bind=engine)
 
@@ -38,6 +42,45 @@ class LoginScreenTests(DatabaseTestCase):
 
     def test_starts_on_login_page(self):
         self.assert_logged_out()
+
+    def test_startup_seeds_demo_accounts_only_once(self):
+        from sqlalchemy import func, select
+
+        from app.models import College, User
+        from scripts.seed import COLLEGE_CODE
+
+        with self.session.bind.connect() as connection:
+            # DatabaseTestCase's original college remains intact, and startup
+            # adds the demo college and its accounts to the same test database.
+            self.assertEqual(
+                connection.scalar(
+                    select(func.count()).select_from(College).where(
+                        College.code == COLLEGE_CODE
+                    )
+                ),
+                1,
+            )
+        demo_admin = self.session.scalar(
+            select(User)
+            .join(College)
+            .where(College.code == COLLEGE_CODE, User.email == "admin@example.edu")
+        )
+        self.assertIsNotNone(demo_admin)
+        demo_admin.full_name = "Preserve This Name"
+        self.session.commit()
+
+        self.app.run()
+
+        self.session.expire_all()
+        self.assertEqual(demo_admin.full_name, "Preserve This Name")
+        self.assertEqual(
+            self.session.scalar(
+                select(func.count()).select_from(User).where(
+                    User.email.like("student%@example.edu")
+                )
+            ),
+            20,
+        )
 
     def test_each_role_gets_its_own_dashboard(self):
         for name, title in [
